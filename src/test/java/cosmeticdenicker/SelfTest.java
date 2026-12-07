@@ -568,6 +568,8 @@ public final class SelfTest {
                 "blocks:35:0x32|35:1x32|35:4x32|35:5x40|35:11x40|35:14x40|114x18|160:3x12|size:6h6x7")));
         check("angel with map blocks and short torches", "islandtopper_angel".equals(is.topperLookAlike(
                 "blocks:5:1x13|18:1x14|50x1|68x1|109x9|118x1|126:1x9|134x16|143x2|155:0x63|155:2x1|159:0x28|159:14x8|size:14h5x6")));
+        check("rubix cube seen in a game is known exactly", "islandtopper_rubix_cube".equals(
+                is.lookId("topper", "blocks:35:0x32|35:1x32|35:4x32|35:5x40|35:11x40|35:14x40|114x18|160:3x12|size:6h6x7")));
         check("unknown topper stays unknown", is.topperLookAlike("blocks:35:0x73|35:10x28|109x10|size:9h6x6") == null);
         check("too tall isn't a look-alike", is.topperLookAlike(
                 "blocks:35:0x32|35:1x32|35:4x32|35:5x40|35:11x40|35:14x40|114x18|size:8h6x6") == null);
