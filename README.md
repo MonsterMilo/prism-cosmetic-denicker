@@ -10,7 +10,8 @@ game ends it lists the game's nicks with a Search button. Search sends the cosme
 nick's finals and beds when kill messages showed them, to Aurora and lists every player it gives,
 closest first, each one a button that looks them up.
 
-It never runs Hypixel commands and never looks at `/profile`.
+It never runs Hypixel commands and never looks at `/profile`. To block nicks (so they show their real name
+once they change nick), turn on Auto block nicks in Prism's Nicks.
 
 ## Install
 
