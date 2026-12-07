@@ -374,7 +374,9 @@ public final class SelfTest {
         check("saved for later", e.saved.containsKey("nicky"));
 
         System.out.println("== search");
-        env.auroraReplies.put(Engine.LOOKUP, "{\"success\":true,\"data\":[{\"displayname\":\"Alpha\",\"finals\":900},{\"displayname\":\"RealGuy\",\"finals\":800}]}");
+        StringBuilder many = new StringBuilder("{\"success\":true,\"data\":[{\"displayname\":\"Alpha\",\"finals\":900},{\"displayname\":\"RealGuy\",\"finals\":800}");
+        for (int i = 1; i <= 23; i++) many.append(",{\"displayname\":\"Other").append(i).append("\",\"finals\":").append(500 - i).append('}');
+        env.auroraReplies.put(Engine.LOOKUP, many.append("]}").toString());
         e.search(e.findNick("Nicky"), false);
         env.advance(200);
         Object body = env.auroraCalls.isEmpty() ? null : Json.parse(env.auroraCalls.get(0)[1]);
@@ -383,7 +385,9 @@ public final class SelfTest {
         check("body has trail", "projectiletrail_notes".equals(Json.str(body, "activeprojectiletrail")));
         check("body has finals", Json.num(body, "final_kills", 0).intValue() == 812);
         check("body has kill messages", "killmessages_glorious".equals(Json.str(body, "activekillmessages")));
-        check("closest finals first", env.said("Possible players for Nicky: RealGuy"));
+        check("every player Aurora gave", env.said("Possible players for Nicky (25)") && env.said("Other23"));
+        check("closest finals first", env.said("  RealGuy Other1"));
+        check("more finals than the nick go last", env.chat.get(env.chat.size() - 1).trim().equals("Alpha"));
 
         System.out.println("== found by Prism");
         env.real.put("nicky", "RealGuy");

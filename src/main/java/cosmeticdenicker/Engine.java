@@ -32,7 +32,6 @@ final class Engine {
     static final double TRAIL_BLOCKS = 2.5, SHOOTER_BLOCKS = 3;
     static final long TWIN_MS = 150;
     static final int HEAL_POOL_PUFF = 40;
-    static final int MAX_CANDIDATES = 20;
     static final long DANCE_WAIT_MS = 10000;
     static final int SAVED_MAX = 200;
     static final String LOOKUP = "/v3/lookup/players";
@@ -1565,27 +1564,22 @@ final class Engine {
             for (Object c : Data.list(data)) if (c instanceof Map) rows.add(new Object[] {c, i++, 0.0});
             Integer finals = n.numbers.get("finals"), beds = n.numbers.get("beds");
             if (finals != null || beds != null) {
-                // Aurora's stats can be behind: rank by how close their numbers are (never above the nick's)
-                List<Object[]> kept = new ArrayList<>();
+                // Aurora's stats can be behind: rank by how close their numbers are; more than the nick's go last
                 for (Object[] r : rows) {
                     Double gap = gapOf(finals, beds, Data.obj(r[0]));
-                    if (gap != null) {
-                        r[2] = gap;
-                        kept.add(r);
-                    }
+                    r[2] = gap == null ? Double.POSITIVE_INFINITY : gap;
                 }
-                kept.sort((x, y) -> {
+                rows.sort((x, y) -> {
                     int c = Double.compare((Double) x[2], (Double) y[2]);
                     return c != 0 ? c : Integer.compare((Integer) x[1], (Integer) y[1]);
                 });
-                if (!kept.isEmpty()) rows = kept;
             }
             List<String> names = new ArrayList<>();
             Set<String> seen = new HashSet<>();
             for (Object[] r : rows) {
                 Map<String, Object> c = Data.obj(r[0]);
                 Object name = c.get("displayname") != null ? c.get("displayname") : c.get("name") != null ? c.get("name") : c.get("username");
-                if (name instanceof String && seen.add(lower((String) name)) && names.size() < MAX_CANDIDATES) names.add((String) name);
+                if (name instanceof String && seen.add(lower((String) name))) names.add((String) name);
             }
             if (names.isEmpty()) {
                 if (!triedFavorite[0] && !noRandoms) {
@@ -1654,19 +1648,22 @@ final class Engine {
     }
 
     /** Aurora's answer: the players with those cosmetics, closest first. */
+    /** Every player Aurora gave, closest first, each a button that looks them up. */
     void candidates(Nick n, List<String> names, Map<String, Object> asked) {
-        List<String> top = names.subList(0, Math.min(10, names.size()));
         StringBuilder hover = new StringBuilder("§dPossible players for " + n.name + "\n" + prism.api.chat.Style.HOVER_RULE);
         for (int i = 0; i < names.size(); i++) hover.append("\n§7").append(i + 1).append(". §f").append(names.get(i));
         hover.append("\n\n§8Asked for: ").append(String.join(", ", asked.keySet()));
-        List<String[]> buttons = new ArrayList<>();
-        for (int i = 0; i < Math.min(3, names.size()); i++) {
-            buttons.add(new String[] {"§f[" + names.get(i) + "]", "§7Click to look up " + names.get(i), "/player " + names.get(i)});
+        env.say("Possible players for §c" + n.name + "§7 (§f" + names.size() + "§7):", hover.toString());
+        for (int at = 0; at < names.size(); at += CANDIDATES_PER_LINE) {
+            List<String[]> buttons = new ArrayList<>();
+            for (String name : names.subList(at, Math.min(names.size(), at + CANDIDATES_PER_LINE))) {
+                buttons.add(new String[] {"§f" + name, "§7Click to look up §f" + name, "/player " + name});
+            }
+            env.chat(" ", null, buttons.toArray(new String[0][]));
         }
-        env.say("Possible players for §c" + n.name + "§7: §f" + String.join("§7, §f", top)
-                + (names.size() > top.size() ? "§7 and §e" + (names.size() - top.size()) + "§7 more" : ""), hover.toString());
-        if (!buttons.isEmpty()) env.chat(" §8Look up:", null, buttons.toArray(new String[0][]));
     }
+
+    static final int CANDIDATES_PER_LINE = 6;
 
     void autoLookups(Game g) {
         if (!env.autoSearch() || g == null || !env.auroraReady()) return;

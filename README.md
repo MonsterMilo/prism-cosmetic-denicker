@@ -7,8 +7,8 @@ While you're in a Bed Wars game it reads the packets cosmetics show up in: kill 
 trails, kill messages, death cries, victory dances, glyphs, wood skins, and island cosmetics
 (shopkeeper skins, toppers, figurines). Each nick gets what was seen, marked sure or maybe. When the
 game ends it lists the game's nicks with a Search button. Search sends the cosmetics, plus the
-nick's finals and beds when kill messages showed them, to Aurora and lists the players who match,
-closest first.
+nick's finals and beds when kill messages showed them, to Aurora and lists every player it gives,
+closest first, each one a button that looks them up.
 
 It never runs Hypixel commands and never looks at `/profile`.
 
