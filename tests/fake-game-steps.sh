@@ -35,5 +35,14 @@ say "/cd remove Nicky"
 wait_for "$O" "Forgot .*Nicky"
 grep -q '"nicky"' "$W/home/data/cosmetic-denicker/saved-nicks.json" && fail "Nicky still saved"
 echo "ok  /cd list, search without a key, remove"
+# reloaded during a Bed Wars game: it starts the game on the client thread and stays loaded
+flag location "mini2 BEDWARS - BEDWARS_FOUR_FOUR Lighthouse"
+wait_for "$L" "location .*mini2"
+mkdir -p "$W/cd2"; (cd "$W/cd2" && unzip -q "$W/home/plugins/cosmetic-denicker.jar" && sed -i 's/^version=.*/version=9.9.9/' plugin.properties && jar cf "$W/cd2.jar" .)
+cp "$W/cd2.jar" "$W/home/plugins/cosmetic-denicker.jar"
+wait_for "$L" "enabled Cosmetic Denicker 9.9.9"
+sleep 1
+grep -q "cosmetic-denicker.jar failed to load\|Cosmetic Denicker failed to load" "$L" "$O" && fail "failed to load when reloaded mid-game"
+echo "ok  reloaded during a game"
 grep -i "exception\|error" "$L" | grep -i "cosmetic" && fail "errors in the log"
 echo "ok  Cosmetic Denicker fake game"

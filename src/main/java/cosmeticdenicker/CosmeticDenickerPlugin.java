@@ -105,8 +105,10 @@ public final class CosmeticDenickerPlugin implements Plugin {
             found.put(e.nickName().toLowerCase(Locale.ROOT), e.realName());
             engine.named(e.nickName(), e.realName());
         });
-        Location here = ctx.hypixel().location();
-        if (here != null) moved(here);
+        ctx.scheduler().runOnClientThread(() -> {
+            Location here = ctx.hypixel().location();
+            if (here != null) moved(here);
+        });
     }
 
     @Override
