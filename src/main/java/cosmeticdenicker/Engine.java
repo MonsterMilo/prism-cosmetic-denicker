@@ -1647,7 +1647,6 @@ final class Engine {
         return null;
     }
 
-    /** Aurora's answer: the players with those cosmetics, closest first. */
     /** Every player Aurora gave, closest first, each a button that looks them up. */
     void candidates(Nick n, List<String> names, Map<String, Object> asked) {
         StringBuilder hover = new StringBuilder("§dPossible players for " + n.name + "\n" + prism.api.chat.Style.HOVER_RULE);
