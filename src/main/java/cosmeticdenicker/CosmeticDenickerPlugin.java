@@ -71,13 +71,13 @@ public final class CosmeticDenickerPlugin implements Plugin {
             ctx.log().error("Couldn't read the cosmetics data", e);
             return;
         }
-        aurora = ctx.sources().source("aurora", "Aurora", "Finding who nicks are from their cosmetics", "api.bordic.xyz").key("?key");
+        aurora = ctx.sources().source("aurora", "Aurora", "Names nicks from their cosmetics", "api.bordic.xyz").key("?key");
         mojang = ctx.sources().source("mojang", "Mojang", "Players' names to accounts", "api.mojang.com");
 
         Section after = ctx.settings().section("summary", "After each game");
         summary = after.toggle("summary", "Nick list", true).describe("Lists the game's nicks and their cosmetics when it ends");
         guesses = after.toggle("guesses", "Show guesses", true).describe("Includes cosmetics that aren't certain");
-        Section find = ctx.settings().section("finding", "Finding nicks").describe("Aurora lists the players who have the cosmetics a nick used");
+        Section find = ctx.settings().section("finding", "Finding nicks").describe("Asks Aurora who owns a nick's cosmetics");
         find.source(aurora);
         autoSearch = find.toggle("auto", "Auto search", false).describe("Asks Aurora after each game for nicks with 2 or more cosmetics seen").needs(aurora);
 
@@ -105,8 +105,10 @@ public final class CosmeticDenickerPlugin implements Plugin {
             found.put(e.nickName().toLowerCase(Locale.ROOT), e.realName());
             engine.named(e.nickName(), e.realName());
         });
-        Location here = ctx.hypixel().location();
-        if (here != null) moved(here);
+        ctx.scheduler().runOnClientThread(() -> {
+            Location here = ctx.hypixel().location();
+            if (here != null) moved(here);
+        });
     }
 
     @Override
@@ -195,7 +197,8 @@ public final class CosmeticDenickerPlugin implements Plugin {
                         ctx.game().say("Forget " + Style.NUMBER + n + Style.TEXT + " saved nick" + (n == 1 ? "" : "s") + "?", null,
                                 Button.of("§c[Confirm]", "§7Click to forget them all", "/cd remove all confirm"));
                     } else {
-                        ctx.game().say("Forgot " + Style.NUMBER + engine.removeAll() + Style.TEXT + " saved nicks.");
+                        int n = engine.removeAll();
+                        ctx.game().say("Forgot " + Style.NUMBER + n + Style.TEXT + " saved nick" + (n == 1 ? "" : "s") + ".");
                     }
                 } else if (engine.remove(who)) {
                     ctx.game().say("Forgot " + Style.BAD + who + Style.TEXT + ".");
