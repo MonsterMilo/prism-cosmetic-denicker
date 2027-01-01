@@ -8,7 +8,8 @@ trails, kill messages, death cries, victory dances, glyphs, wood skins, and isla
 (shopkeeper skins, toppers, figurines). Each nick gets what was seen, marked sure or maybe. When the
 game ends it lists the game's nicks with a Search button. Search sends the cosmetics, plus the
 nick's finals and beds when kill messages showed them, to Aurora and lists every player it gives,
-closest first, each one a button that looks them up.
+closest first, each one a button that looks them up. Players who left a Bed Wars lobby right as the nick
+joined your pregame come first.
 
 It never runs Hypixel commands and never looks at `/profile`. To block nicks (so they show their real name
 once they change nick), turn on Auto block nicks in Prism's Nicks.
@@ -43,6 +44,9 @@ Prism's nick finder works out shows its real name and is no longer saved.
 **Finding nicks**
 
 - Aurora: the key and on/off switch
+- Lobby leaves (on): lists players who left a Bed Wars lobby as the nick joined first, if Aurora gave them
+  too and they can nick (MVP++). Only for nicks who join after you. It's a hint: many leaves aren't seen.
+  Prism's server is asked how long ago the nick joined, nothing else.
 - Auto search (off): asks Aurora after each game for nicks with 2 or more cosmetics seen
 
 ## Cosmetics data

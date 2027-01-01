@@ -166,6 +166,8 @@ final class Engine {
         Set<String> killPacks;
         boolean killConflict;
         final Map<String, Integer> numbers = new HashMap<>();
+        /** Who left a lobby as they joined, by account id. */
+        final Map<String, Leaves.Left> left = new LinkedHashMap<>();
         String real;
         boolean saved;
         long seq;
@@ -265,11 +267,13 @@ final class Engine {
         String mode;
         boolean solo;
         Islands.State x;
+        final Leaves.State joins = new Leaves.State();
     }
 
     final Env env;
     final Data d;
     final Islands islands;
+    final Leaves leaves = new Leaves(this);
     Game game, lastGame;
     final List<Game> recentGames = new ArrayList<>();
     final Map<Integer, Item> items = new HashMap<>();
@@ -345,6 +349,7 @@ final class Engine {
                 n.numbers.putAll(old.numbers);
                 n.killPacks = old.killPacks == null ? null : new HashSet<>(old.killPacks);
                 n.killConflict = old.killConflict;
+                Leaves.copy(old, n);
             }
             g.nicks.put(key, n);
             g.order.add(key);
@@ -1004,7 +1009,10 @@ final class Engine {
                 islands.spawnMob(g, e);
                 break;
             }
-            case SPAWN_PLAYER: islands.spawnPlayer(g, e); break;
+            case SPAWN_PLAYER:
+                leaves.spawn(g, e.id, e.uuid, e.at);
+                islands.spawnPlayer(g, e);
+                break;
             case METADATA: {
                 MobMeta mm = g.mobMeta.get(e.id);
                 if (mm != null) noteMobMeta(mm, e.meta);
@@ -1100,6 +1108,7 @@ final class Engine {
     void chat(String text) {
         Game g = game;
         if (g == null) return;
+        leaves.chat(g, text);
         if (g.startAt == null && text.contains("Protect your bed and destroy the enemy beds")) islands.start(g);
         if (g.startAt != null && g.overAt == null && text.contains("1st Killer - ")) islands.over(g);
         onKillLine(g, text);
@@ -1322,6 +1331,7 @@ final class Engine {
                 s.killPacks = n.killPacks == null ? null : new HashSet<>(n.killPacks);
                 s.killConflict = n.killConflict;
                 s.numbers.putAll(n.numbers);
+                Leaves.copy(n, s);
                 s.seq = ++savedSeq;
                 s.saved = true;
                 saved.put(key, s);
@@ -1382,6 +1392,16 @@ final class Engine {
             Map<String, Object> nums = new LinkedHashMap<>();
             for (Map.Entry<String, Integer> x : n.numbers.entrySet()) nums.put(x.getKey(), (long) x.getValue());
             o.put("numbers", nums);
+            List<Object> left = new ArrayList<>();
+            for (Leaves.Left l : n.left.values()) {
+                Map<String, Object> lo = new LinkedHashMap<>();
+                lo.put("uuid", l.uuid);
+                lo.put("name", l.name);
+                lo.put("before", l.before);
+                lo.put("times", (long) l.times);
+                left.add(lo);
+            }
+            if (!left.isEmpty()) o.put("left", left);
             nicks.put(e.getKey(), o);
         }
         root.put("nicks", nicks);
@@ -1420,6 +1440,13 @@ final class Engine {
             if (o.get("killPacks") instanceof List) n.killPacks = new HashSet<>(Data.strings(o.get("killPacks")));
             n.killConflict = Boolean.TRUE.equals(o.get("killConflict"));
             for (Map.Entry<String, Integer> x : Data.counts(o.get("numbers")).entrySet()) n.numbers.put(x.getKey(), x.getValue());
+            for (Object l : Data.list(o.get("left"))) {
+                String id = Json.str(l, "uuid");
+                if (id == null) continue;
+                Leaves.Left left = new Leaves.Left(id, Json.str(l, "name"), (long) Data.num(Json.at(l, "before")));
+                left.times = Math.max(1, (int) Data.num(Json.at(l, "times")));
+                n.left.put(id, left);
+            }
             saved.put(lower(name), n);
             savedSeq = Math.max(savedSeq, n.seq);
         }
@@ -1575,11 +1602,16 @@ final class Engine {
                 });
             }
             List<String> names = new ArrayList<>();
+            Map<String, Leaves.Left> left = new LinkedHashMap<>();   // those who left a lobby as the nick joined
             Set<String> seen = new HashSet<>();
             for (Object[] r : rows) {
                 Map<String, Object> c = Data.obj(r[0]);
                 Object name = c.get("displayname") != null ? c.get("displayname") : c.get("name") != null ? c.get("name") : c.get("username");
-                if (name instanceof String && seen.add(lower((String) name))) names.add((String) name);
+                if (!(name instanceof String) || !seen.add(lower((String) name))) continue;
+                names.add((String) name);
+                String id = c.get("uuid") instanceof String ? lower((String) c.get("uuid")).replace("-", "") : null;
+                Leaves.Left l = Leaves.find(n, (String) name, id);
+                if (l != null) left.put((String) name, l);
             }
             if (names.isEmpty()) {
                 if (!triedFavorite[0] && !noRandoms) {
@@ -1603,8 +1635,11 @@ final class Engine {
                 env.say("Aurora found nobody for §c" + n.name + "§7.", null);
                 return;
             }
-            searching.remove(lower(n.name));
-            candidates(n, names, b);
+            leaves.canNick(new ArrayList<>(left.values()), ranks -> {
+                searching.remove(lower(n.name));
+                left.values().retainAll(ranks.keySet());
+                candidates(n, names, b, left, ranks);
+            });
         });
     }
 
@@ -1647,19 +1682,40 @@ final class Engine {
         return null;
     }
 
-    /** Every player Aurora gave, closest first, each a button that looks them up. */
-    void candidates(Nick n, List<String> names, Map<String, Object> asked) {
+    /**
+     * Every player Aurora gave, each a button that looks them up: first those who left a lobby as the
+     * nick joined ({@code left}, by name; {@code ranks}: true for a known MVP++), then the rest, closest first.
+     */
+    void candidates(Nick n, List<String> names, Map<String, Object> asked, Map<String, Leaves.Left> left, Map<Leaves.Left, Boolean> ranks) {
+        List<String> first = new ArrayList<>(left.keySet()), rest = new ArrayList<>(names);
+        first.sort((a, b) -> Integer.compare(left.get(b).times, left.get(a).times));
+        rest.removeAll(first);
         StringBuilder hover = new StringBuilder("§dPossible players for " + n.name + "\n" + prism.api.chat.Style.HOVER_RULE);
-        for (int i = 0; i < names.size(); i++) hover.append("\n§7").append(i + 1).append(". §f").append(names.get(i));
+        int i = 0;
+        for (String name : first) hover.append("\n§7").append(++i).append(". §a").append(name);
+        for (String name : rest) hover.append("\n§7").append(++i).append(". §f").append(name);
         hover.append("\n\n§8Asked for: ").append(String.join(", ", asked.keySet()));
         env.say("Possible players for §c" + n.name + "§7 (§f" + names.size() + "§7):", hover.toString());
-        for (int at = 0; at < names.size(); at += CANDIDATES_PER_LINE) {
+        if (!first.isEmpty()) {
+            env.chat(" §7Left a lobby as they joined:", "§7A hint, not proof");
             List<String[]> buttons = new ArrayList<>();
-            for (String name : names.subList(at, Math.min(names.size(), at + CANDIDATES_PER_LINE))) {
-                buttons.add(new String[] {"§f" + name, "§7Click to look up §f" + name, "/player " + name});
+            for (String name : first) {
+                Leaves.Left l = left.get(name);
+                String when = l.before >= 0 ? " before" : " after";
+                buttons.add(new String[] {"§a" + name, "§7Left a lobby §f" + String.format(Locale.ROOT, "%.1f", Math.abs(l.before) / 1000.0) + "s" + when
+                        + "§7 they joined" + (l.times > 1 ? "\n§7In §f" + l.times + "§7 games" : "")
+                        + (ranks.get(l) ? "" : "\n§7Rank unknown") + "\n§7Click to look up §f" + name, "/player " + name});
             }
-            env.chat(" ", null, buttons.toArray(new String[0][]));
+            buttonLines(buttons);
         }
+        List<String[]> buttons = new ArrayList<>();
+        for (String name : rest) buttons.add(new String[] {"§f" + name, "§7Click to look up §f" + name, "/player " + name});
+        buttonLines(buttons);
+    }
+
+    private void buttonLines(List<String[]> buttons) {
+        for (int at = 0; at < buttons.size(); at += CANDIDATES_PER_LINE)
+            env.chat(" ", null, buttons.subList(at, Math.min(buttons.size(), at + CANDIDATES_PER_LINE)).toArray(new String[0][]));
     }
 
     static final int CANDIDATES_PER_LINE = 6;
