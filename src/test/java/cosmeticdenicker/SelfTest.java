@@ -90,6 +90,17 @@ public final class SelfTest {
 
         @Override public boolean auroraReady() { return true; }
 
+        boolean leavesOn;
+        String leavesReply;
+        final List<String> leavesAsked = new ArrayList<>();
+
+        @Override public boolean leavesOn() { return leavesOn; }
+
+        @Override public void leaves(String path, Consumer<String> answer) {
+            leavesAsked.add(path);
+            later(100, () -> answer.accept(leavesReply));
+        }
+
         @Override public void mojang(String name, Consumer<String> answer) { later(100, () -> answer.accept(null)); }
 
         @Override public void chat(String text, String hover, String[]... buttons) {
@@ -223,6 +234,7 @@ public final class SelfTest {
         islandsAndMore(data);
         dodge(data);
         newLooks(data);
+        lobbyLeaves(data);
         System.out.printf("%n%d passed, %d failed%n", pass, fail);
         if (fail > 0) System.exit(1);
     }
@@ -555,6 +567,84 @@ public final class SelfTest {
         lobby("lobby4");
         env.advance(15000);
         check("no list for a dodged pregame", !env.said("Dodgy") && e.lastGame == null);
+    }
+
+    static void spawnPlayer(int id, UUID uuid) {
+        Ev s = ev(Ev.Kind.SPAWN_PLAYER);
+        s.id = id;
+        s.uuid = uuid;
+        s.y = 64;
+        e.handle(s);
+    }
+
+    static UUID scrambled(int n) { return UUID.fromString(String.format("cccccccc-0000-2000-8000-%012d", n)); }
+
+    static void lobbyLeaves(Data data) {
+        System.out.println("== who left a lobby as a nick joined");
+        String gone = "11111111000040008000000000000001", plus = "11111111000040008000000000000002";
+        env = new Fake();
+        env.leavesOn = true;
+        e = new Engine(env, data);
+        env.add("Alex", 4, 0, 64, 0);
+        bedwars("mini20", "BEDWARS_FOUR_FOUR");
+        spawnPlayer(50, scrambled(1));          // there before you: no join line
+        env.advance(10000);
+        spawnPlayer(51, scrambled(2));
+        env.advance(34);
+        e.chat("§kabcd§r§e has joined (§b9§e/§b16§e)!");
+        env.advance(20000);
+        Env.P early = env.add("Earlynick", 1, 0, 64, 0), nick = env.add("Joinednick", 1, 0, 64, 0);
+        Env.P real = env.add("Realone", 4, 0, 64, 0);
+        spawnPlayer(50, early.uuid);
+        spawnPlayer(51, nick.uuid);
+        env.advance(500);
+        e.chat("                Protect your bed and destroy the enemy beds.");
+        env.leavesReply = "{\"live\":true,\"joins\":[[{\"uuid\":\"" + gone + "\",\"name\":\"PlainGuy\",\"before\":900},{\"uuid\":\"" + plus
+                + "\",\"name\":\"PlusGuy\",\"before\":1200},{\"uuid\":\"" + real.uuid.toString().replace("-", "") + "\",\"name\":\"Realone\",\"before\":500}]]}";
+        env.advance(4000);
+        check("one ask, for the nick who joined after you", env.leavesAsked.equals(Collections.singletonList(Leaves.PATH + "23034")));
+        Engine.Nick n = e.findNick("Joinednick");
+        check("leaves kept, without players in the game", n.left.size() == 2 && n.left.containsKey(plus) && e.findNick("Earlynick").left.isEmpty());
+
+        env.auroraReplies.put(Engine.LOOKUP, "{\"data\":[{\"displayname\":\"Nobody\"},{\"displayname\":\"PlainGuy\"},{\"displayname\":\"plusguy\"},{\"displayname\":\"Last\"}]}");
+        env.auroraReplies.put(Islands.CACHE, "{\"" + gone + "\":{\"player\":{\"newPackageRank\":\"MVP_PLUS\",\"monthlyPackageRank\":\"NONE\"}},\""
+                + plus + "\":{\"player\":{\"newPackageRank\":\"MVP_PLUS\",\"monthlyPackageRank\":\"SUPERSTAR\"}}}");
+        n.numbers.put("finals", 10);
+        env.chat.clear();
+        e.search(n, false);
+        env.advance(500);
+        check("the MVP++ who left first, everyone else still listed", env.chat.size() == 5 && env.said("(4)") && env.chat.get(2).contains("Left a lobby")
+                && env.chat.get(3).trim().equals("plusguy") && env.chat.get(4).trim().equals("Nobody PlainGuy Last"));
+
+        env.auroraReplies.remove(Islands.CACHE);
+        env.chat.clear();
+        e.search(n, false);
+        env.advance(500);
+        check("ranks unknown: both stay first", env.chat.get(3).trim().equals("PlainGuy plusguy"));
+
+        System.out.println("== the same nick in a later game");
+        lobby("lobby1");
+        env.advance(20000);
+        e = new Engine(env, data);              // and a restart
+        check("saved with the nick", e.findNick("Joinednick").left.size() == 2);
+        env.leavesAsked.clear();
+        bedwars("mini21", "BEDWARS_FOUR_FOUR");
+        spawnPlayer(80, scrambled(3));
+        e.chat("abcd has joined (9/16)!");
+        spawnPlayer(80, nick.uuid);
+        env.leavesReply = "{\"live\":true,\"joins\":[[{\"uuid\":\"" + plus + "\",\"name\":null,\"before\":-200}]]}";
+        env.advance(4000);
+        Leaves.Left again = e.findNick("Joinednick").left.get(plus);
+        check("seen leaving twice", again.times == 2 && "PlusGuy".equals(again.name) && again.before == -200);
+
+        env.leavesOn = false;
+        env.leavesAsked.clear();
+        bedwars("mini22", "BEDWARS_FOUR_FOUR");
+        spawnPlayer(90, scrambled(4));
+        e.chat("abcd has joined (9/16)!");
+        spawnPlayer(90, nick.uuid);
+        env.advance(4000);
+        check("off: nothing asked", env.leavesAsked.isEmpty());
     }
 
     static void newLooks(Data data) {

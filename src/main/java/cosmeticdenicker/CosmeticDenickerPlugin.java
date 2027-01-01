@@ -54,8 +54,8 @@ public final class CosmeticDenickerPlugin implements Plugin {
     /** On while a Bed Wars game (pregame included) is being watched: packets are read only then. */
     private volatile boolean active;
     private volatile boolean packetsBroken;
-    private Source aurora, mojang;
-    private Setting<Boolean> summary, guesses, autoSearch;
+    private Source aurora, mojang, server;
+    private Setting<Boolean> summary, guesses, autoSearch, lobbyLeaves;
     /** Real names Prism's nick finder worked out, by lowercase nick. */
     private final Map<String, String> found = new HashMap<>();
     private Path savedFile;
@@ -73,6 +73,7 @@ public final class CosmeticDenickerPlugin implements Plugin {
         }
         aurora = ctx.sources().source("aurora", "Aurora", "Names nicks from their cosmetics", "api.bordic.xyz").key("?key");
         mojang = ctx.sources().source("mojang", "Mojang", "Players' names to accounts", "api.mojang.com");
+        server = ctx.sources().source("prism", "Prism", "Who left a lobby as a nick joined", "bedwars-backend.onrender.com");
 
         Section after = ctx.settings().section("summary", "After each game");
         summary = after.toggle("summary", "Nick list", true).describe("Lists the game's nicks and their cosmetics when it ends");
@@ -80,6 +81,7 @@ public final class CosmeticDenickerPlugin implements Plugin {
         Section find = ctx.settings().section("finding", "Finding nicks").describe("Asks Aurora who owns a nick's cosmetics");
         find.source(aurora);
         autoSearch = find.toggle("auto", "Auto search", false).describe("Asks Aurora after each game for nicks with 2 or more cosmetics seen").needs(aurora);
+        lobbyLeaves = find.toggle("leaves", "Lobby leaves", true).describe("Lists players who left a lobby as the nick joined first").needs(aurora);
 
         savedFile = ctx.dataFolder().resolve("saved-nicks.json");
         packets = new Packets(ctx.game());
@@ -257,6 +259,12 @@ public final class CosmeticDenickerPlugin implements Plugin {
         }
 
         @Override public boolean auroraReady() { return aurora.usable(); }
+
+        @Override public boolean leavesOn() { return lobbyLeaves.get() && aurora.usable() && server.usable(); }
+
+        @Override public void leaves(String path, Consumer<String> answer) {
+            server.get(path).whenComplete((r, err) -> ctx.scheduler().runOnClientThread(() -> answer.accept(r != null && r.ok() ? r.body() : null)));
+        }
 
         @Override public void mojang(String name, Consumer<String> answer) {
             mojang.get("/users/profiles/minecraft/" + name).whenComplete((r, err) -> {

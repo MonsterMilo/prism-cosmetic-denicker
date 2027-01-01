@@ -62,6 +62,12 @@ interface Env {
     /** Whether an Aurora key is set and the source is on. */
     boolean auroraReady();
 
+    /** Whether to ask who left a lobby as a nick joined: the setting is on, and there's an Aurora key. */
+    boolean leavesOn();
+
+    /** GETs a path of Prism's server; answers the body, or null. */
+    void leaves(String path, Consumer<String> answer);
+
     /** A player's account id (no dashes) from Mojang, or null. */
     void mojang(String name, Consumer<String> answer);
 
